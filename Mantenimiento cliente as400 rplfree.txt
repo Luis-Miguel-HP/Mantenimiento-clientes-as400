@@ -1,0 +1,341 @@
+ *--------------------------------------------------------------*   
+ * INFORMACION BASICA PGM                                       *   
+ * ---------------------                                        *   
+ * NOMBRE DEL PROGRAMA:  PGM03                                  *   
+ * AUTOR..............:  LHIDALGO                               *   
+ * ARCHIVOS...........:  PERSONA(PF)---- PGMO3P(PRTF)           *   
+ * ARCHIVOS...........:  UPKEEP3(DSPLF) PANTALLAS :7            *   
+ * FECHA..............:  MARZO/2024                             *   
+ * OBJETIVO...........:  GENERAR UN CRUZ PARA EDITAR DATOS DE   *   
+ * --------------------- EMPLEADOS,PODER ELIMINAR E IMPRIMIR.   *   
+ *--------------------------------------------------------------*   
+                                                                    
+HDATEDIT(*YMD/)                                                     
+HDFTACTGRP(*NO)                                                     
+                                                                    
+FPERSONA   UF a E           K DISK                                  
+FUPKEEP3   CF   E             WORKSTN SFILE(DETALLE:RSN)            
+FPGM03P    O    E             PRINTER OFLIND(*IN99)                 
+FPGM03P1   O    E             PRINTER OFLIND(*IN90)                 
+
+D MAY             C                   'ABCDEFGHIJKLMNOPQRSTUVWXYZ'  
+D MIN             C                   'abcdefghijklmnopqrstuvwxyz'  
+                                                                    
+D*RT              PR                   EXTPGM('PRT')                
+DMON1             S             10P 2 inz(1500000)                  
+                                                                    
+D RSN             S              4  0                               
+D FLAG            S              1                                  
+                                                                    
+                                                                    
+ *           LOGICA DEL PROGRAMA                                    
+ *---------------------------------------                           
+                                                                    
+ /FREE                                                              
+                                                                    
+       EXSR  SRDatos;                                               
+             DOW NOT *IN03;                                         
+             WRITE  PIE;                                            
+
+      IF        NOT *IN03;                                    
+                                                              
+                                                              
+      setll   *LOVAL  PERSONA;                                
+               DOW NOT %EOF(PERSONA);                         
+                   READ PERSONA;                              
+                   IF  WCLAS = CLAVE00001;                    
+                       EXSR      SRCONSULTA;                  
+                   ENDIF;                                     
+               ENDDO;                                         
+                                                              
+                   IF  *IN06 = *ON;                           
+                        EXSR SRGRABA;                         
+                   ENDIF;                                     
+                                                              
+                   IF        *IN09 = *ON;                     
+                   EXSR      SRRESUME;             
+                     ENDIF;                                              
+  /END-FREE                                                              
+ C     *INKA         IFEQ      *ON                                       
+ C                   call      'PRT'                                     
+ C                   iter                                                
+ C                   EXSR      SRDATOS                                   
+ C                   ENDif                                               
+                                                                         
+  /FREE                                                                  
+            DOU  %EOF;                                                   
+                 READC  DETALLE;                                         
+                 If    not %eof;                                         
+                                                                         
+                                                                         
+    //Esta es la variable opt, que dependiendo las opciones llamara      
+    //a las subrutinas, modifica,agrega,elimina cliente y consulta.      
+                                                                         
+                                                                         
+            If   OPT ='2';                                               
+                 CHAIN   CLAVE00001  RPERSONA;       
+              IF  %FOUND(PERSONA);           
+              EXSR  SRMODIFICA;              
+              ENDIF;                         
+              ENDIF;                         
+                                             
+     If    OPT ='4';                         
+           CHAIN   CLAVE00001 RPERSONA;      
+               IF        %FOUND(PERSONA);    
+               EXSR      SRELIMINA;          
+               ENDIF;                        
+               ENDIF;                        
+                                             
+                                             
+     If    OPT ='5' ;                        
+           CHAIN   CLAVE00001 RPERSONA;      
+               IF  %FOUND(PERSONA);          
+               EXSR  SRCONSULTA;             
+               ENDIF;                        
+               ENDIF;                        
+     endif;                                                              
+     ENDDO;                                                              
+     ENDIF;                                                              
+     ENDDO;                                                              
+                                                                         
+     *INLR = *ON;                                                        
+                                                                         
+                                                                         
+   //Subrutina que llama a la subrutina que limpia el subfichero         
+   //Y la que llena el subfichero.                                       
+                                                                         
+                                                                         
+                                                                         
+    BEGSR  SRDATOS;                                                      
+           EXSR  SRLIMPIA;                                               
+           EXSR  SRLLENA;                                                
+    ENDSR;                                        
+ BEGSR SRLIMPIA;                                               
+                 *in93 = *on ;                                 
+                 WRITE   CABECERA;                             
+                 *in93 = *off ;                                
+                 CLEAR   RSN  ;                                
+ ENDSR ;                                                       
+                                                               
+                                                               
+//Esta subrutina llena el subfichero, escribiendo la pantalla  
+                                                               
+                                                          
+   BEGSR SRLLENA;                                         
+   setll  *loval  PERSONA ;                               
+           DOW NOT %EOF(PERSONA);                         
+               READ PERSONA;                              
+           IF  NOT %EOF(PERSONA);                         
+                 RSN = RSN + 1 ;                          
+                 write DETALLE ;                          
+           ENDIF;                                         
+           ENDDO;                                         
+   ENDSR;                                                 
+                                                          
+                                                          
+//Subrutina que crea un cliente, la misma esta amarrada   
+//a la subrutina srvalida.                                
+                                                          
+                                                          
+   BEGSR  SRGRABA;                                        
+        FECHACOBRO = %DATE ;                          
+        FECHAC = %DATE ;                              
+        FECHAT = %TIMESTAMP ;                         
+        HORA = %TIME ;                                
+               DOW  NOT *IN12;                        
+                    FLAG = 'N';                       
+                    EXFMT  DSP01;                     
+                    IF  NOT *IN12;                    
+                        EXSR SRVALIDA;                
+                        IF   FLAG ='N';               
+                             CLAVE00001 = RSN + 1 ;   
+                             write  rpersona;         
+                                       LEAVE;         
+               ENDIF;                                 
+               ENDIF;                                 
+               ENDDO;                                 
+               *IN12 = *OFF ;                         
+               EXSR  SRDATOS;                         
+ ENDSR;                                               
+                                                            
+  //Subrutina que Modifica los datos ya agregados de los    
+  //clientes                                                
+                                                            
+                                                            
+     BEGSR  SRMODIFICA ;                                    
+            DOW NOT *IN12 ;                                 
+                FLAG = 'N' ;                                
+                EXFMT  DSP02 ;                              
+                   IF NOT *IN12 ;                           
+                         EXSR  SRVALIDA  ;                  
+                         IF FLAG ='N' ;                     
+                           UPDATE RPERSONA  ;               
+                                     LEAVE ;                
+                   ENDIF ;                                  
+                   ENDIF ;                                  
+                   ENDDO  ;                                 
+      *IN12 = *OFF  ;                                       
+      EXSR SRDATOS   ;                                      
+      ENDSR   ;                                             
+//Subrutina que valida los datos, la misma esta conectado             
+//a la subrutina graba,para poder validar que no hayan campos         
+//Vacios a la hora de adiccionar un cliente.                          
+                                                                      
+                                                                      
+   BEGSR  SRVALIDA;                                                   
+              FLAG = 'N' ;                                            
+              If   NOMBRE0001 = *BLANKS;                              
+                   *IN25 = *ON ;                                      
+                   FLAG = 'S' ;                                       
+                                                                      
+                 elseif    DIREC00001 = *BLANKS AND *IN25 = '0' ;     
+                           *IN26 = *ON ;                              
+                           FLAG = 'S'  ;                              
+                                                                      
+                 elseif    TELEFONO  = *BLANKS AND *IN26 = '0' ;      
+                           *IN27 = *ON ;                              
+                FLAG = 'S'  ;                          
+                                                       
+                                                       
+      ELSEIF    CELULAR = *BLANKS  AND *IN27 = '0' ;   
+                *IN28 = *ON ;                          
+                FLAG = 'S'  ;                          
+                                                       
+                                                       
+                                                       
+      elseif    CORREO = *BLANKS AND *IN28 = '0' ;     
+                *IN29 = *ON ;                          
+                FLAG = 'S'  ;                          
+                                                       
+      elseif    DEPAR00001 = 0 AND *IN29 = '0' ;       
+                *IN30 = *ON ;                          
+                FLAG = 'S'  ;                          
+                                                       
+                                                       
+      elseif    MONTO = 0 AND *IN30 = '0' ;            
+                *IN31 = *ON ;                          
+                                                       
+                              FLAG = 'S'  ;                            
+                                                                       
+                    elseif    FECHACOBRO = %DATE ;                     
+                              *IN32 = *ON ;                            
+                              FLAG = 'S'  ;                            
+                                                                       
+                    ELSEIF    FECHAC = %DATE;                          
+                              *IN33 = *ON ;                            
+                              FLAG = 'S'  ;                            
+                                                                       
+                    elseif    FECHAT = %TIMESTAMP ;                    
+                              *IN34 = *ON ;                            
+                              FLAG = 'S'          ;                    
+                                                                       
+                    elseif    HORA = %TIME;                            
+                              *IN35 = *ON ;                            
+                              FLAG = 'S'  ;                            
+                    endif;                                             
+      ENDSR ;                                                          
+                                                                       
+                                                               
+  //Subrutina que Elimna el registro del cliente               
+                                                               
+                                                               
+      BEGSR  SRELIMINA;                                        
+                   EXFMT     DSP04;                            
+                   IF  NOT *IN12;                              
+                   IF  SEL = 1;                                
+                       DELETE    RPERSONA;                     
+                   *IN12 = *OFF;                               
+                   ENDIF;                                      
+                   ENDIF;                                      
+                   EXSR SRDATOS;                               
+                                                               
+      EndSr;                                                   
+                                                               
+                                                               
+  //Esta subrutina consulta los datos del cliente,             
+ //En la misma podrias consultar monto, fecha, tel. del cliente
+                                                               
+                                                   
+  BEGSR   SRCONSULTA ;                             
+           DOW NOT *IN12 ;                         
+           EXFMT  DSP03      ;                     
+                IF NOT *IN12  ;                    
+                   IF *IN07 = *ON ;                
+                   EXSR  SRIMPRIME;                
+                              ENDIF;               
+                               LEAVE ;             
+                ENDIF;                             
+            ENDDO;                                 
+   *in12 = *off ;                                  
+   EXSR  SRDATOS;                                  
+   ENDSR        ;                                  
+                                                   
+                                                   
+ //Subrutina que crea un PRTF que crea          
+ //un un informe de los datos del cliente       
+                                                
+                                                
+     BEGSR   SRIMPRIME;                         
+                   dow not *in99;               
+                      FECHA = %DATE();          
+                      TIME = %TIME();           
+                                                
+                      WRITE HEADER;             
+                      WRITE DETALLES;           
+                   IF *IN12 = *ON;              
+                      *IN99 = *ON;              
+                   ENDIF ;                      
+                                                
+                   leave;                                
+                   ENDdo;                                
+                   exsr  srdatos;                        
+    ENDSR ;                                              
+                                                         
+                                                         
+ //Subrutina que crea un PRTF que realiza un resumen     
+ //De todos los montos de todos los clientes.            
+   BEGSR SRRESUME ;                                     
+            IF   *IN90 = *OFF ;                         
+                 DATE = %DATE();                        
+                 WRITE  HEADER1;                        
+                 *in90 = *on;                           
+            ENDIF;                                      
+                                                        
+                 setll *loval rpersona;                 
+                 dow not %eof(persona);                 
+                 read persona;                          
+                                                        
+                 if not %eof(persona);                  
+                 ganancias = ganancias + monto;         
+                 empn = rsn;                            
+                 endif;                                 
+                 endDo;                                 
+                                                        
+                 setll *loval rpersona;                 
+                 dow not %eof(persona);                 
+                 read persona;                          
+ if not %eof(persona);                
+ ganancias = ganancias + monto;       
+ empn = rsn;                          
+ endif;                               
+ endDo;                               
+                                      
+ setll *loval rpersona;               
+ dow not %eof(persona);               
+ read persona;                        
+ if not %eof(persona);                
+ if  monto > 250000000;               
+ mejor = nombre0001;                  
+ leave;                               
+ endif;                               
+ endif;                               
+ enddo;                               
+                                      
+                                      
+ write detalle2;                      
+                                      
+       ENDSR;      
+                   
+  /end-free                               
+                                                                                                        
+                                                              
